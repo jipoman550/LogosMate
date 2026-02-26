@@ -151,8 +151,9 @@ class VectorStore:
                 end="\r",
             )
 
-            # API Rate Limit 준수 (0.1초 대기)
-            time.sleep(0.1)
+            # API 무료 티어(Free Tier) Rate Limit 준수: 분당 15회 (15 RPM)
+            # 따라서 1회 요청(100개 배치) 후 최소 4초 대기 필수
+            time.sleep(4.2)
 
         elapsed_total = time.time() - start_time
         print(f"\n✅ 벡터 인덱스 빌드 완료! ({self._collection.count()}개, {elapsed_total:.0f}초 소요)")
