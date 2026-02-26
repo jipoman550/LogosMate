@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+
+# 환경 변수 (API 키 보호)
+.env
+
+# 데이터베이스 (마이그레이션으로 재생성 가능)
+*.db
+
+# ChromaDB 벡터 인덱스 (빌드로 재생성 가능)
+chroma_db/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
