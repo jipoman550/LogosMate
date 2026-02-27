@@ -70,17 +70,15 @@ class VectorStore:
     """ChromaDB 기반 성경 구절 벡터 저장소 (Gemini 임베딩)"""
 
     def __init__(self):
-        # 문서 저장용 (RETRIEVAL_DOCUMENT)
-        self._doc_embed_fn = GeminiEmbeddingFunction(task_type="RETRIEVAL_DOCUMENT")
-        # 쿼리 검색용 (RETRIEVAL_QUERY)
-        self._query_embed_fn = GeminiEmbeddingFunction(task_type="RETRIEVAL_QUERY")
+        # ONNX 기반 기본 임베딩 (완전 오프라인, 무료)
+        self._embed_fn = DefaultEmbeddingFunction()
 
         # ChromaDB 클라이언트 초기화 (로컬 영구 저장)
         self._client = chromadb.PersistentClient(path=str(CHROMA_DIR))
         self._collection = self._client.get_or_create_collection(
             name=COLLECTION_NAME,
             metadata={"hnsw:space": "cosine"},
-            embedding_function=self._doc_embed_fn,
+            embedding_function=self._embed_fn,
         )
 
     def is_built(self) -> bool:
@@ -103,8 +101,8 @@ class VectorStore:
             print("ℹ️  벡터 인덱스가 이미 존재합니다. 스킵합니다.")
             return
 
-        print("🧠 벡터 인덱스 빌드를 시작합니다. (Google GenAI SDK 사용)")
-        print(f"   📜 총 {total}개 구절을 임베딩합니다. 최초 1회만 진행되며, 완료 후 영구 유지됩니다.")
+        print("🧠 벡터 인덱스 빌드를 시작합니다. (로컬 ONNX 모델 사용)")
+        print(f"   📜 총 {total}개 구절을 임베딩합니다. 최초 1회만 진행되며, 완전 오프라인 및 로컬환경에서 안전하게 진행됩니다.")
 
         # 이미 추가된 데이터 수 확인하여 이어서 진행
         start_idx = self._collection.count()
@@ -133,7 +131,7 @@ class VectorStore:
                 for v in batch
             ]
 
-            # 임베딩 작업 실행 및 저장 (내부적으로 지수 백오프 재시도)
+            # 임베딩 작업 실행 및 저장
             self._collection.add(
                 ids=ids,
                 documents=texts,
@@ -152,9 +150,6 @@ class VectorStore:
                 end="\r",
             )
 
-            # 유료 티어의 경우 아주 짧은 휴식(0.1초)만으로도 충분함
-            time.sleep(0.1)
-
         elapsed_total = time.time() - start_time
         print(f"\n✅ 벡터 인덱스 초고속 빌드 완료! ({self._collection.count()}개, {elapsed_total:.0f}초 소요)")
 
@@ -163,8 +158,8 @@ class VectorStore:
         if not self.is_built():
             raise RuntimeError("벡터 인덱스가 빌드되지 않았습니다.")
 
-        # 쿼리용 임베딩 생성 (RETRIEVAL_QUERY 타스크 사용)
-        query_embeddings = self._query_embed_fn([query])
+        # 쿼리용 임베딩 생성
+        query_embeddings = self._embed_fn([query])
 
         results = self._collection.query(
             query_embeddings=query_embeddings,
