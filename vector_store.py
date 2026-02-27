@@ -10,9 +10,7 @@ import time
 from pathlib import Path
 
 import chromadb
-from google import genai
-from google.genai import types
-from chromadb import Documents, EmbeddingFunction, Embeddings
+from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 from dotenv import load_dotenv
 
 from bible_engine import BibleEngine
@@ -22,48 +20,6 @@ load_dotenv()
 BASE_DIR = Path(__file__).parent
 CHROMA_DIR = BASE_DIR / "chroma_db"
 COLLECTION_NAME = "bible_verses"
-GEMINI_EMBEDDING_MODEL = "text-embedding-004"
-
-
-class GeminiEmbeddingFunction(EmbeddingFunction):
-    """Gemini GenAI SDK 기반 임베딩 함수 (ChromaDB 호환)"""
-
-    def __init__(self, task_type: str = "RETRIEVAL_DOCUMENT"):
-        api_key = os.getenv("GEMINI_API_KEY")
-        if not api_key:
-            raise ValueError(
-                "GEMINI_API_KEY가 설정되지 않았습니다.\n"
-                ".env 파일에 GEMINI_API_KEY=your_key를 추가하세요."
-            )
-        self.client = genai.Client(api_key=api_key)
-        self._task_type = task_type
-
-    def __call__(self, input: Documents) -> Embeddings:
-        """텍스트 리스트를 임베딩 벡터 리스트로 변환"""
-        retry_count = 0
-        max_retries = 5
-
-        while retry_count < max_retries:
-            try:
-                # 최신 SDK의 embed 방식
-                response = self.client.models.embed_content(
-                    model=GEMINI_EMBEDDING_MODEL,
-                    contents=input,
-                    config=types.EmbedContentConfig(
-                        task_type=self._task_type
-                    )
-                )
-                # 응답에서 임베딩 리스트 추출
-                return [e.values for e in response.embeddings]
-            except Exception as e:
-                retry_count += 1
-                if retry_count >= max_retries:
-                    raise RuntimeError(f"Gemini 임베딩 API 호출 실패 (재시도 {max_retries}회 초과): {e}")
-
-                # 지수 백오프
-                wait = 2 ** retry_count
-                print(f"\n   ⏳ API 접속 지연, {wait}초 후 재시도... ({retry_count}/{max_retries}) | 오류: {e}")
-                time.sleep(wait)
 
 
 class VectorStore:
