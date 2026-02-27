@@ -22,7 +22,7 @@ load_dotenv()
 BASE_DIR = Path(__file__).parent
 CHROMA_DIR = BASE_DIR / "chroma_db"
 COLLECTION_NAME = "bible_verses"
-GEMINI_EMBEDDING_MODEL = "gemini-embedding-001"
+GEMINI_EMBEDDING_MODEL = "text-embedding-004"
 
 
 class GeminiEmbeddingFunction(EmbeddingFunction):
@@ -40,8 +40,10 @@ class GeminiEmbeddingFunction(EmbeddingFunction):
 
     def __call__(self, input: Documents) -> Embeddings:
         """텍스트 리스트를 임베딩 벡터 리스트로 변환"""
-        # API 할당량 제한(429)이 걸리더라도 무조건 끝까지 가도록 무한 재시도
-        while True:
+        retry_count = 0
+        max_retries = 5
+
+        while retry_count < max_retries:
             try:
                 # 최신 SDK의 embed 방식
                 response = self.client.models.embed_content(
@@ -54,9 +56,14 @@ class GeminiEmbeddingFunction(EmbeddingFunction):
                 # 응답에서 임베딩 리스트 추출
                 return [e.values for e in response.embeddings]
             except Exception as e:
-                # 429 Rate Limit 등의 에러 발생 시 60초 푹 쉬고 다시 시도
-                print(f"\n   ⏳ API 할당량 제한 도달. 60초 대기 중... | 오류: {e}")
-                time.sleep(60)
+                retry_count += 1
+                if retry_count >= max_retries:
+                    raise RuntimeError(f"Gemini 임베딩 API 호출 실패 (재시도 {max_retries}회 초과): {e}")
+
+                # 지수 백오프
+                wait = 2 ** retry_count
+                print(f"\n   ⏳ API 접속 지연, {wait}초 후 재시도... ({retry_count}/{max_retries}) | 오류: {e}")
+                time.sleep(wait)
 
 
 class VectorStore:
@@ -104,11 +111,11 @@ class VectorStore:
         if start_idx > 0:
             print(f"   🔄 중단된 지점({start_idx})부터 이어서 빌드를 진행합니다.")
 
-        # 한 번에 너무 많은 데이터를 보내지 않도록 배치 크기 대폭 축소
-        BATCH_SIZE = 20
+        # 한 번에 200개씩 대량으로 보내서 초고속 처리 (유료 API 한도)
+        BATCH_SIZE = 200
         start_time = time.time()
 
-        # 배치 처리 (20개씩)
+        # 배치 처리 (200개씩)
         for i in range(start_idx, total, BATCH_SIZE):
             batch = all_verses[i : i + BATCH_SIZE]
             batch_num = (i - start_idx) // BATCH_SIZE + 1
@@ -126,7 +133,7 @@ class VectorStore:
                 for v in batch
             ]
 
-            # 임베딩 작업 실행 및 저장 (내부적으로 무한 재시도)
+            # 임베딩 작업 실행 및 저장 (내부적으로 지수 백오프 재시도)
             self._collection.add(
                 ids=ids,
                 documents=texts,
@@ -141,15 +148,15 @@ class VectorStore:
 
             print(
                 f"   [배치 {batch_num}/{total_batches}] 누적 {progress}/{total} ({pct:.1f}%) "
-                f"| ⏱ {elapsed/60:.1f}분 경과 | 예상 잔여: {eta/60:.1f}분",
+                f"| ⏱ {elapsed:.1f}초 경과 | 🚀 속도: {rate:.0f}절/초 | 예상 잔여: {eta:.0f}초",
                 end="\r",
             )
 
-            # API 무료 티어 Rate Limit 준수를 위한 최소 대기 시간
-            time.sleep(2.0)
+            # 유료 티어의 경우 아주 짧은 휴식(0.1초)만으로도 충분함
+            time.sleep(0.1)
 
         elapsed_total = time.time() - start_time
-        print(f"\n✅ 벡터 인덱스 빌드 완료! ({self._collection.count()}개, {elapsed_total:.0f}초 소요)")
+        print(f"\n✅ 벡터 인덱스 초고속 빌드 완료! ({self._collection.count()}개, {elapsed_total:.0f}초 소요)")
 
     def search_similar(self, query: str, n: int = 5) -> list[dict]:
         """사용자 입력과 유사한 성경 구절 검색"""
