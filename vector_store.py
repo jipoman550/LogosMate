@@ -40,10 +40,8 @@ class GeminiEmbeddingFunction(EmbeddingFunction):
 
     def __call__(self, input: Documents) -> Embeddings:
         """텍스트 리스트를 임베딩 벡터 리스트로 변환"""
-        retry_count = 0
-        max_retries = 5
-
-        while retry_count < max_retries:
+        # API 할당량 제한(429)이 걸리더라도 무조건 끝까지 가도록 무한 재시도
+        while True:
             try:
                 # 최신 SDK의 embed 방식
                 response = self.client.models.embed_content(
@@ -56,14 +54,9 @@ class GeminiEmbeddingFunction(EmbeddingFunction):
                 # 응답에서 임베딩 리스트 추출
                 return [e.values for e in response.embeddings]
             except Exception as e:
-                retry_count += 1
-                if retry_count >= max_retries:
-                    raise RuntimeError(f"Gemini 임베딩 API 호출 실패 (재시도 {max_retries}회 초과): {e}")
-
-                # 지수 백오프
-                wait = 2 ** retry_count
-                print(f"\n   ⏳ API 오류 발생, {wait}초 후 재시도... ({retry_count}/{max_retries}) | 오류: {e}")
-                time.sleep(wait)
+                # 429 Rate Limit 등의 에러 발생 시 60초 푹 쉬고 다시 시도
+                print(f"\n   ⏳ API 할당량 제한 도달. 60초 대기 중... | 오류: {e}")
+                time.sleep(60)
 
 
 class VectorStore:
@@ -104,17 +97,18 @@ class VectorStore:
             return
 
         print("🧠 벡터 인덱스 빌드를 시작합니다. (Google GenAI SDK 사용)")
-        print(f"   📜 총 {total}개 구절을 임베딩합니다.")
+        print(f"   📜 총 {total}개 구절을 임베딩합니다. 최초 1회만 진행되며, 완료 후 영구 유지됩니다.")
 
         # 이미 추가된 데이터 수 확인하여 이어서 진행
         start_idx = self._collection.count()
         if start_idx > 0:
             print(f"   🔄 중단된 지점({start_idx})부터 이어서 빌드를 진행합니다.")
 
-        BATCH_SIZE = 100
+        # 한 번에 너무 많은 데이터를 보내지 않도록 배치 크기 대폭 축소
+        BATCH_SIZE = 20
         start_time = time.time()
 
-        # 배치 처리 (100개씩)
+        # 배치 처리 (20개씩)
         for i in range(start_idx, total, BATCH_SIZE):
             batch = all_verses[i : i + BATCH_SIZE]
             batch_num = (i - start_idx) // BATCH_SIZE + 1
@@ -132,7 +126,7 @@ class VectorStore:
                 for v in batch
             ]
 
-            # 임베딩 작업 실행 및 저장
+            # 임베딩 작업 실행 및 저장 (내부적으로 무한 재시도)
             self._collection.add(
                 ids=ids,
                 documents=texts,
@@ -146,14 +140,13 @@ class VectorStore:
             eta = (total - progress) / rate if rate > 0 else 0
 
             print(
-                f"   [{batch_num}/{total_batches}] {progress}/{total} ({pct:.1f}%) "
-                f"| ⏱ {elapsed:.0f}s | 🚀 {rate:.0f}절/s | ETA {eta:.0f}s",
+                f"   [배치 {batch_num}/{total_batches}] 누적 {progress}/{total} ({pct:.1f}%) "
+                f"| ⏱ {elapsed/60:.1f}분 경과 | 예상 잔여: {eta/60:.1f}분",
                 end="\r",
             )
 
-            # API 무료 티어(Free Tier) Rate Limit 준수: 분당 15회 (15 RPM)
-            # 따라서 1회 요청(100개 배치) 후 최소 4초 대기 필수
-            time.sleep(4.2)
+            # API 무료 티어 Rate Limit 준수를 위한 최소 대기 시간
+            time.sleep(2.0)
 
         elapsed_total = time.time() - start_time
         print(f"\n✅ 벡터 인덱스 빌드 완료! ({self._collection.count()}개, {elapsed_total:.0f}초 소요)")
