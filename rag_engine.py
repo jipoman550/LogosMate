@@ -44,7 +44,7 @@ class RAGEngine:
 
         # 최신 SDK 클라이언트 초기화
         self.client = genai.Client(api_key=api_key)
-        self._model_name = "gemini-2.0-flash-lite"
+        self._model_name = "gemini-2.5-flash"
 
         self._vector_store = vector_store or VectorStore()
         self._conv_store = conversation_store or ConversationStore()

@@ -26,7 +26,7 @@ LogosMate/
 ├── cli.py                # Rich 기반 터미널 UI
 ├── bible_engine.py       # SQLite3 성경 데이터 조회 엔진
 ├── vector_store.py       # ChromaDB 벡터 저장소 (로컬 ONNX 임베딩)
-├── rag_engine.py         # RAG 기반 상담 응답 생성 엔진 (google.genai, gemini-2.0-flash-lite)
+├── rag_engine.py         # RAG 기반 상담 응답 생성 엔진 (google.genai, gemini-2.5-flash)
 ├── conversation_store.py # 대화 기록 관리
 ├── book_names.py         # 성경 책 이름 매핑 (한글/영문/약어)
 ├── db_migrator.py        # KRV JSON → SQLite3 마이그레이션
@@ -104,7 +104,7 @@ python3 main.py
 - **Python 3.10+**
 - **SQLite3 + FTS5** — 성경 데이터 저장 및 전문 검색
 - **ChromaDB** — 벡터 유사도 검색 (HNSW + Cosine) 및 로컬 ONNX 임베딩(all-MiniLM-L6-v2)
-- **Gemini API** (`gemini-2.0-flash-lite`) — 최신 `google.genai` SDK 연동 RAG 성경 상담 생성
+- **Gemini API** (`gemini-2.5-flash`) — 최신 `google.genai` SDK 연동 RAG 성경 상담 생성
 - **Rich** — 터미널 UI (Panel, Table, Markdown 렌더링)
 
 ---
@@ -119,9 +119,12 @@ python3 main.py
 
 ## 📝 변경 이력
 
+### v1.2.1 (2026-03-01)
+- 🔄 생성 모델 변경: `gemini-2.0-flash-lite` → `gemini-2.5-flash` (무료 티어 Quota 정책 변경 대응)
+
 ### v1.2.0 (2026-02-27)
 - 🔄 강력한 오프라인 환경을 위해 로컬 임베딩 적용: ChromaDB 기본 **ONNX 모델** 적용 (API 한도 의존 탈피)
-- ✨ 최신 생성 AI SDK 적용: `google.genai` SDK 적용 및 빠르고 경량화된 `gemini-2.0-flash-lite` 모델 연결
+- ✨ 최신 생성 AI SDK 적용: `google.genai` SDK 적용 및 `gemini-2.5-flash` 모델 연결
 - ⚡ 벡터 저장소 로컬 최적화: 완전 오프라인 임베딩으로 배치 사이즈 **200개** 단위 초고속 처리 변경
 
 ### v1.1.0 (2026-02-26)
